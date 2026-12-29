@@ -244,6 +244,7 @@ td.n{font-family:Arial,sans-serif}
     </div>
   </div>
   <div class="card"><h2>Result per field</h2><div class="legend" id="legend"></div><div id="fields"></div></div>
+  <div class="card"><h2>Compliance per Immediate Supervisor</h2><p class="muted">Counted per photo field. Promoters = those with at least one WRONG or NO PHOTO. REVIEW is for manual checking. Click a number to see the details. Follows the filters above.</p><div class="scroll" id="sups"></div></div>
   <div class="two">
     <div class="card"><h2>By brandshop type</h2><div class="scroll" id="types"></div></div>
     <div class="card"><h2>Who needs follow-up</h2><div class="scroll" id="people"></div></div>
@@ -349,11 +350,11 @@ function exportFile(){
   var rows=filtered();
   if(!rows.length)return err('No rows match these filters. Change the type, date, or search.');
   err('');
-  var head=['Date','Row','Employee No.','Name','Org Node','Store','Type'].concat(DATA.fields,['ACH%']);
-  var body=rows.map(function(r){return [r.day,r.row,r.emp,r.name,r.org,r.store,r.type].concat(r.res,[checked(r)?ach(r):''])});
+  var head=['Date','Row','Employee No.','Name','Org Node','Store','Type','Immediate Supervisor','Area'].concat(DATA.fields,['ACH%']);
+  var body=rows.map(function(r){return [r.day,r.row,r.emp,r.name,r.org,r.store,r.type,r.sup||'',r.area||''].concat(r.res,[checked(r)?ach(r):''])});
   var ws=XLSX.utils.aoa_to_sheet([head].concat(body));
   body.forEach(function(x,i){var c=ws[XLSX.utils.encode_cell({r:i+1,c:head.length-1})];if(c&&c.t==='n')c.z='0%'});
-  ws['!cols']=[11,7,13,28,18,55,6,30,30,30,30,7].map(function(w){return {wch:w}});
+  ws['!cols']=[11,7,13,28,18,55,6,32,8,30,30,30,30,7].map(function(w){return {wch:w}});
   ws['!autofilter']={ref:ws['!ref']};
   var wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Photo Check');
   XLSX.writeFile(wb,'ONE_LOOK_'+new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Manila'})+'.xlsx');
@@ -377,10 +378,54 @@ function showDetail(c,i){
   var list=filtered().filter(function(r){return checked(r)&&code(r.res[c])===i})
     .sort(function(x,y){return y.day.localeCompare(x.day)||y.row-x.row});
   $('dTitle').textContent=DATA.fields[c]+' - '+ST[i][0]+' ('+list.length.toLocaleString()+')';
-  $('dBody').innerHTML=table(['Date','#Row','Employee No.','Name','Store','Remark','Photo'],list.slice(0,500).map(function(r){
-    return [r.day,r.row,esc(r.emp),esc(r.name),esc(r.store),esc(r.res[c]),
+  $('dBody').innerHTML=table(['Date','#Row','Employee No.','Name','Supervisor','Store','Remark','Photo'],list.slice(0,500).map(function(r){
+    return [r.day,r.row,esc(r.emp),esc(r.name),esc(r.sup||'-'),esc(r.store),esc(r.res[c]),
       r.links[c].map(function(u,k){return '<a href="'+esc(u)+'" rel="noopener">Photo '+(k+1)+'</a>'}).join(' ')||'-']}))+
     (list.length>500?'<p class="muted">Only the latest 500 are listed. Use From / To to narrow the list.</p>':'');
+  $('detail').classList.remove('hide');$('dBody').scrollTop=0;$('dClose').focus();
+}
+/* ---- per immediate supervisor ---- */
+var SUPS=[];
+/* 1 = WRONG, 2 = REVIEW, 3 = NO PHOTO */
+function supItems(rows,kinds){
+  var out=[];
+  rows.slice().sort(function(x,y){return y.day.localeCompare(x.day)||y.row-x.row}).forEach(function(r){
+    r.res.forEach(function(x,c){if(kinds.indexOf(code(x))>=0)out.push({r:r,c:c,x:x})});
+  });
+  return out;
+}
+function drawSups(rows){
+  var g=group(rows,function(r){return r.sup||'(No supervisor in Target Promoters)'});
+  SUPS=Object.keys(g).map(function(k){
+    var bad=supItems(g[k],[1,3]);
+    return {name:k,rows:g[k],people:Object.keys(group(bad.map(function(i){return i.r}),function(r){return r.emp||r.name})).length,
+      w:count(g[k],1),np:count(g[k],3),rv:count(g[k],2)};
+  }).filter(function(s){return s.w||s.np||s.rv}).sort(function(x,y){return (y.w+y.np)-(x.w+x.np)||x.name.localeCompare(y.name)});
+  var areas=function(list){var a=Object.keys(group(list,function(r){return r.area}));return a.length===1?esc(a[0]):'-'};
+  var btn=function(v,i,kind){return v?'<button class="num" onclick="showSup('+i+",'"+kind+"')\">"+v.toLocaleString()+'</button>':0};
+  var line=function(label,s,i){return [label,s.rows?areas(s.rows):'',btn(s.people,i,'p'),btn(s.w,i,'w'),btn(s.np,i,'np'),btn(s.rv,i,'rv')]};
+  var body=SUPS.map(function(s,i){return line(esc(s.name),s,i)});
+  if(SUPS.length){
+    var t={people:0,w:0,np:0,rv:0};
+    SUPS.forEach(function(s){t.people+=s.people;t.w+=s.w;t.np+=s.np;t.rv+=s.rv});
+    body.push(line('<b>TOTAL</b>',t,-1));
+  }
+  var note=DATA.supNote===undefined?'The dashboard is still getting data from the OLD code.gs. Paste the new code.gs, save, then Deploy > Manage deployments > Edit > New version.':DATA.supNote;
+  var mixed=(DATA.mixed||[]).length?'<p style="color:var(--warn)">Check the GEO in Target Promoters:<br>'+DATA.mixed.map(esc).join('<br>')+'</p>':'';
+  $('sups').innerHTML=(note?'<p style="color:var(--bad)">'+esc(note)+'</p>':'')+mixed+table(['Immediate Supervisor','Area','#Promoters','#Wrong','#No photo','#Review'],body,'No violations found');
+}
+function showSup(i,kind){
+  var s=i<0?{name:'All supervisors',rows:[].concat.apply([],SUPS.map(function(x){return x.rows}))}:SUPS[i];
+  var title={p:'Promoters needing compliance',w:'WRONG',np:'NO PHOTO',rv:'REVIEW (unsure)'}[kind];
+  var items=supItems(s.rows,{p:[1,3],w:[1],np:[3],rv:[2]}[kind]);
+  var n=kind==='p'?Object.keys(group(items.map(function(x){return x.r}),function(r){return r.emp||r.name})).length:items.length;
+  if(kind==='p')items.sort(function(a,b){return String(a.r.name).localeCompare(String(b.r.name))});   // keeps each promoter together
+  $('dTitle').textContent=s.name+' - '+title+' ('+n.toLocaleString()+')';
+  $('dBody').innerHTML=table(['Date','#Row','Employee No.','Name','Area','Store','Field','Remark','Photo'],items.slice(0,500).map(function(it){
+    var r=it.r;
+    return [r.day,r.row,esc(r.emp),esc(r.name),esc(r.area||'-'),esc(r.store),esc(DATA.fields[it.c]),esc(it.x),
+      r.links[it.c].map(function(u,k){return '<a href="'+esc(u)+'" rel="noopener">Photo '+(k+1)+'</a>'}).join(' ')||'-'];
+  }))+(items.length>500?'<p class="muted">Only the first 500 lines are listed. Use From / To to narrow the list.</p>':'');
   $('detail').classList.remove('hide');$('dBody').scrollTop=0;$('dClose').focus();
 }
 function closeDetail(){$('detail').classList.add('hide')}
@@ -428,19 +473,21 @@ function draw(){
     return [k,ty[k].length,ty[k].filter(checked).length,pct(avg(ty[k])),Object.keys(group(ty[k],function(r){return r.store})).length]}));
 
   var pp=group(done,function(r){return r.name});
-  var list=Object.keys(pp).map(function(k){return {n:k,s:pp[k][pp[k].length-1].store,np:count(pp[k],3),w:count(pp[k],1),a:avg(pp[k])}})
+  var list=Object.keys(pp).map(function(k){return {n:k,s:pp[k][pp[k].length-1].store,sup:pp[k][pp[k].length-1].sup||'-',np:count(pp[k],3),w:count(pp[k],1),a:avg(pp[k])}})
     .filter(function(p){return p.np||p.w}).sort(function(x,y){return y.np-x.np||y.w-x.w});
-  $('people').innerHTML=table(['Name','Store','#No photo','#Wrong','#ACH%'],list.map(function(p){return [esc(p.n),esc(p.s),p.np,p.w,pct(p.a)]}),'No violations found');
+  $('people').innerHTML=table(['Name','Supervisor','Store','#No photo','#Wrong','#ACH%'],list.map(function(p){return [esc(p.n),esc(p.sup),esc(p.s),p.np,p.w,pct(p.a)]}),'No violations found');
+
+  drawSups(rows);
 
   var og=group(done,function(r){return r.org});
   $('orgs').innerHTML=table(['Org node','#Checked','#Avg ACH%'],Object.keys(og).sort(function(x,y){return avg(og[x])-avg(og[y])}).map(function(k){return [esc(k),og[k].length,pct(avg(og[k]))]}));
 
   var is=[];
   rows.slice().sort(function(x,y){return y.day.localeCompare(x.day)||y.row-x.row}).forEach(function(r){r.res.forEach(function(x,c){
-    if(is.length<200&&(code(x)===1||code(x)===2))is.push([r.day,r.row,esc(r.name),esc(DATA.fields[c]),
+    if(is.length<200&&(code(x)===1||code(x)===2))is.push([r.day,r.row,esc(r.name),esc(r.sup||'-'),esc(DATA.fields[c]),
       '<i class="dot" style="background:'+ST[code(x)][1]+'"></i>'+esc(x),
       r.links[c].map(function(u,i){return '<a href="'+esc(u)+'" rel="noopener">Photo '+(i+1)+'</a>'}).join(' ')])})});
-  $('issues').innerHTML=table(['Date','#Row','Name','Field','Remark','View'],is,'No WRONG or REVIEW remarks');
+  $('issues').innerHTML=table(['Date','#Row','Name','Supervisor','Field','Remark','View'],is,'No WRONG or REVIEW remarks');
 }
 
 /* ---- API monitor ---- */

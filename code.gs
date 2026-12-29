@@ -805,11 +805,11 @@ function importFile_(sheet, file) {
 
 
 /**
- * ONE LOOK - WALANG SUBMISSION (per promoter, per day)
- * Target = mga promoter sa "Target Promoters" tab.
- * 1 = walang submission sa araw na iyon | RD = rest day | blank = may submission (o hindi pa expected)
- * WEEKENDER = Sabado at Linggo lang expected. Hanggang sa araw BAGO ang pinakahuling submission date
- * (at hindi lalampas sa kahapon) para hindi mabilang ang kulang pang export.
+ * ONE LOOK - NO SUBMISSION (per promoter, per day)
+ * Target = the promoters in the "Target Promoters" tab.
+ * 1 = no submission on that day | RD = rest day | blank = has a submission (or not expected yet)
+ * WEEKENDER = expected on Saturdays and Sundays only. Counts up to the day BEFORE the latest submission date
+ * (and never past yesterday) so an incomplete export is not counted.
  */
 var DAILY_SHEET = 'Non-Compliance';
 var TARGET_SHEET = 'Target Promoters';
@@ -828,7 +828,7 @@ function refreshDailyNonCompliance_() {
   }
 }
 
-/** petsa ayon sa NAKIKITA sa cell (walang time zone conversion) */
+/** date as SHOWN in the cell (no time zone conversion) */
 function dayKey_(text) {
   var s = String(text).trim(), m;
   if ((m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/))) return m[1] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[3]).slice(-2);
@@ -839,7 +839,7 @@ function dayKey_(text) {
 function buildDaily_(force) {
   var ss = SpreadsheetApp.getActive();
   var tgt = ss.getSheetByName(TARGET_SHEET);
-  if (!tgt) throw new Error('Walang "' + TARGET_SHEET + '" tab. I-import muna ang Target_Promoters.xlsx.');
+  if (!tgt) throw new Error('No "' + TARGET_SHEET + '" tab. Import Target_Promoters.xlsx first.');
 
   var src = getSheet_();
   var n = src.getLastRow() - FIRST_ROW + 1;
@@ -848,7 +848,7 @@ function buildDaily_(force) {
   data.forEach(function (r) {
     var day = dayKey_(r[9]), emp = String(r[4]).trim().toUpperCase();        // J, E
     if (!day) {
-      if (String(r[0]).trim() !== '') throw new Error('Hindi mabasa ang Submitted At: "' + r[9] + '"');
+      if (String(r[0]).trim() !== '') throw new Error('Cannot read Submitted At: "' + r[9] + '"');
       return;
     }
     if (!first || day < first) first = day;
@@ -857,7 +857,7 @@ function buildDaily_(force) {
   });
 
   var today = Utilities.formatDate(new Date(), 'Asia/Manila', 'yyyy-MM-dd');
-  var end = last < today ? last : today;                                     // hindi kasama ang end
+  var end = last < today ? last : today;                                     // end date is not included
   var dates = [];
   if (first) {
     for (var t = new Date(first + 'T12:00:00Z'); ; t = new Date(t.getTime() + 86400000)) {
@@ -888,7 +888,7 @@ function buildDaily_(force) {
 
   var header = ['PROMOTER'].concat(dates.map(function (d) { return d.label; }), ['TOTAL DAYS']);
   var rows = list.map(function (p) { return [p.name].concat(p.cells, [p.total]); });
-  var totals = ['TOTAL WALANG SUBMISSION'].concat(dates.map(function (d, i) {
+  var totals = ['TOTAL NO SUBMISSION'].concat(dates.map(function (d, i) {
     return list.filter(function (p) { return p.cells[i] === 1; }).length;
   }), ['']);
   var table = [header].concat(rows, [totals]);
@@ -922,13 +922,13 @@ function buildDaily_(force) {
 
 /**
  * EXPORT TO EXCEL (.xlsx) - ONE LOOK
- * Values only (walang formulas) para hindi masira sa Excel ang QUERY / ARRAYFORMULA / REGEXMATCH.
- * Hindi binabago ang original sheets. Temporary copy lang ang ginagawa, tapos tina-trash.
+ * Values only (no formulas) so Excel does not break QUERY / ARRAYFORMULA / REGEXMATCH.
+ * The original sheets are not changed. Only a temporary copy is made, then trashed.
  */
 function openExportDialog() {
   var html =
     '<div style="font-family:Arial,sans-serif;font-size:14px">' +
-    '<p id="msg">Ginagawa ang Excel file, sandali lang...</p>' +
+    '<p id="msg">Creating the Excel file, please wait...</p>' +
     '</div>' +
     '<script>' +
     'function done(r){' +
@@ -936,7 +936,7 @@ function openExportDialog() {
     ' for(var i=0;i<bin.length;i++)bytes[i]=bin.charCodeAt(i);' +
     ' var blob=new Blob([bytes],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"});' +
     ' var a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=r.name;' +
-    ' a.textContent="I-click dito kung hindi kusang nag-download";' +
+    ' a.textContent="Click here if the download does not start";' +
     ' var msg=document.getElementById("msg");msg.textContent="";msg.appendChild(a);a.click();' +
     '}' +
     'function fail(e){' +
@@ -948,18 +948,18 @@ function openExportDialog() {
   SpreadsheetApp.getUi().showModalDialog(HtmlService.createHtmlOutput(html).setWidth(340).setHeight(120), 'Export to Excel');
 }
 
-/** returns {name, data: base64 ng .xlsx} */
+/** returns {name, data: base64 of the .xlsx} */
 function buildExport() {
   var ss = SpreadsheetApp.getActive();
   var fileName = 'ONE_LOOK_' + Utilities.formatDate(new Date(), 'Asia/Manila', 'yyyy-MM-dd_HHmm') + '.xlsx';
   var tmp = SpreadsheetApp.create('tmp_export_' + fileName);
   try {
     var blank = tmp.getSheets()[0].setName('_blank_tmp');
-    ss.getSheets().forEach(function (src) {                // LAHAT ng tabs, parehong pagkakasunod-sunod
-      var copy = src.copyTo(tmp).setName(src.getName());   // dala ang formatting at column widths
+    ss.getSheets().forEach(function (src) {                // ALL tabs, same order
+      var copy = src.copyTo(tmp).setName(src.getName());   // keeps formatting and column widths
       var range = src.getDataRange();
-      copy.getRange(range.getA1Notation()).setValues(range.getValues());   // palitan ang formulas ng values
-      copy.getDrawings().forEach(function (d) { d.remove(); });            // huwag isama ang button
+      copy.getRange(range.getA1Notation()).setValues(range.getValues());   // replace formulas with values
+      copy.getDrawings().forEach(function (d) { d.remove(); });            // leave out the button
       if (src.isSheetHidden()) copy.hideSheet();
     });
     tmp.deleteSheet(blank);
@@ -1120,7 +1120,7 @@ function fixNow() {
   var sh = SpreadsheetApp.getActive().getSheetByName('Summary');
   var r = sh.getDataRange();
   r.setValues(r.getValues());
-  Logger.log('Summary: tapos');
+  Logger.log('Summary: done');
   fillCalc_();
-  Logger.log('Submissions: tapos');
+  Logger.log('Submissions: done');
 }
