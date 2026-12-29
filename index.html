@@ -156,6 +156,35 @@ td.n{font-family:Arial,sans-serif}
 #loader b{font-size:20px;font-weight:600}#loader span{color:#a3a3a3;animation:p 1.4s infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){#loader .ring{animation-duration:3s}#loader span{animation:none}}
+/* ---- phones ---- */
+#detail{grid-template-columns:minmax(0,1fr);justify-items:center}
+#detail .box{min-width:0}
+@media(max-width:600px){
+  .side h1{flex-basis:100%;margin:0;font-size:28px}
+  .side #t1,.side #t2{flex:1}
+  .side #find{flex-basis:100%}
+  .side #who{margin-right:auto}
+  #p1 header{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+  #fType,#asof{grid-column:1/-1}
+  #p1 header input{display:block;width:100%;min-width:0}
+  .card{padding:16px}
+  /* each table row becomes a small card: no sideways scrolling */
+  .stack,.stack tbody,.stack tr,.stack td{display:block;width:100%}
+  .stack tr:first-child{display:none}
+  .stack tr{background:rgba(255,255,255,.08);border-radius:14px;padding:8px 12px;margin-bottom:8px}
+  .stack td,.stack td.n{display:flex;justify-content:space-between;align-items:center;gap:12px;background:none;border-radius:0!important;padding:3px 0;text-align:right;overflow-wrap:anywhere}
+  .stack td:before{content:attr(data-label);flex:none;text-align:left;color:var(--ink2);font-size:12px}
+  .stack tr:hover td{background:none}
+  .stack a{display:inline-block;padding:6px 8px}
+  /* narrower name column so more dates fit */
+  .nc table{font-size:12px}
+  .nc th,.nc td{padding:8px 6px}
+  .nc th:first-child,.nc td:first-child{white-space:normal;min-width:116px;max-width:128px}
+  #p2 .card:not(.agent):not(#officeCard) button{width:100%;margin-bottom:8px}
+  #p2 input[type=password]{width:100%;margin:0 0 8px}
+  #office{height:320px}
+  #detail{padding:8px}#detail .box{padding:14px}
+}
 </style>
 </head>
 <body>
@@ -280,8 +309,8 @@ function count(rows,s){return rows.reduce(function(a,r){return a+r.res.filter(fu
 function table(head,rows,empty){
   if(!rows.length)return '<p class="muted">'+(empty||'No data yet')+'</p>';
   var num=head.map(function(h){return h.charAt(0)==='#'});
-  return '<table><tr>'+head.map(function(h,i){return '<th'+(num[i]?' class="n"':'')+'>'+h.replace('#','')+'</th>'}).join('')+'</tr>'+
-    rows.map(function(r){return '<tr>'+r.map(function(c,i){return '<td'+(num[i]?' class="n"':'')+'>'+c+'</td>'}).join('')+'</tr>'}).join('')+'</table>';
+  return '<table class="stack"><tr>'+head.map(function(h,i){return '<th'+(num[i]?' class="n"':'')+'>'+h.replace('#','')+'</th>'}).join('')+'</tr>'+
+    rows.map(function(r){return '<tr>'+r.map(function(c,i){return '<td'+(num[i]?' class="n"':'')+' data-label="'+head[i].replace('#','')+'"><span>'+c+'</span></td>'}).join('')+'</tr>'}).join('')+'</table>';
 }
 var loading=false, SIG='';
 /* quiet = background refresh: redraw only when the sheet data changed, so scroll positions stay */
