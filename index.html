@@ -656,7 +656,9 @@ try{USER=sessionStorage.getItem('nick')||''}catch(e){}
 function begin(){if(USER)enter();else{$('login').classList.remove('hide');$('nick').focus()}}
 /* loading screen after the nickname: stays at least 1.5 s, and until the data (or an error) arrives */
 var LOAD_AT=0;
-function showLoader(){LOAD_AT=Date.now();$('loadName').textContent='Welcome, '+USER+'!';$('loader').classList.remove('hide')}
+function showLoader(){LOAD_AT=Date.now();$('loadName').textContent='Welcome, '+USER+'!';$('loader').classList.remove('hide');
+  var at=LOAD_AT;setTimeout(function(){if(LOAD_AT===at){LOAD_AT=0;$('loader').classList.add('hide')}},5000);   // never longer than 5 s
+}
 function hideLoader(){
   if(!LOAD_AT)return;
   var at=LOAD_AT;
