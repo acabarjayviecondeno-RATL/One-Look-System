@@ -148,6 +148,12 @@ td.n{font-family:Arial,sans-serif}
 #login.hide{display:none}
 #login .hp{position:absolute;left:-9999px}
 #login #loginMsg{color:#ff7a8a;font-size:13px;min-height:20px;margin:10px 0 -20px}
+#loader{position:fixed;inset:0;z-index:19;background:#000;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;text-align:center;padding:16px}
+#loader.hide{display:none}
+#loader .ring{width:64px;height:64px;border-radius:50%;border:5px solid #262626;border-top-color:#f4c430;animation:spin .9s linear infinite}
+#loader b{font-size:20px;font-weight:600}#loader span{color:#a3a3a3;animation:p 1.4s infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){#loader .ring{animation-duration:3s}#loader span{animation:none}}
 </style>
 </head>
 <body>
@@ -160,6 +166,12 @@ td.n{font-family:Arial,sans-serif}
     <button>Enter Dashboard</button>
     <p id="loginMsg" role="alert"></p>
   </form>
+</div>
+
+<div id="loader" class="hide" role="status">
+  <div class="ring" aria-hidden="true"></div>
+  <b id="loadName"></b>
+  <span>Loading your dashboard...</span>
 </div>
 
 <div class="shell">
@@ -276,9 +288,9 @@ function loadData(quiet){
   call('getNonCompliance',null,drawNC);
   if(!quiet)$('asof').textContent='Loading...';
   call('getDashboardData',null,function(d){
-    loading=false;DATA=d;$('asof').textContent='As of '+d.at+' (Manila)';
+    loading=false;hideLoader();DATA=d;$('asof').textContent='As of '+d.at+' (Manila)';
     var sig=JSON.stringify(d.rows);if(sig!==SIG){SIG=sig;draw()}
-  },function(){loading=false});
+  },function(){loading=false;hideLoader()});
 }
 function query(){return $('find').value.trim().toLowerCase()}
 function search(){draw();filterNC()}
@@ -640,7 +652,15 @@ if(Office)$('officeCard').classList.remove('hide');
 var USER='', SHOWN=Date.now();
 try{USER=sessionStorage.getItem('nick')||''}catch(e){}
 function begin(){if(USER)enter();else{$('login').classList.remove('hide');$('nick').focus()}}
-function enter(){$('login').classList.add('hide');$('who').textContent='Hi, '+USER;call('logOpen',USER,function(){});loadData();status()}
+/* loading screen after the nickname: stays at least 1.5 s, and until the data (or an error) arrives */
+var LOAD_AT=0;
+function showLoader(){LOAD_AT=Date.now();$('loadName').textContent='Welcome, '+USER+'!';$('loader').classList.remove('hide')}
+function hideLoader(){
+  if(!LOAD_AT)return;
+  var at=LOAD_AT;
+  setTimeout(function(){if(LOAD_AT===at){LOAD_AT=0;$('loader').classList.add('hide')}},Math.max(0,1500-(Date.now()-at)));
+}
+function enter(){showLoader();$('login').classList.add('hide');$('who').textContent='Hi, '+USER;call('logOpen',USER,function(){});loadData();status()}
 /* simple bot filter: hidden box must stay empty, and nobody types a name in under 1 second */
 function logIn(e){
   e.preventDefault();
@@ -652,7 +672,7 @@ function logIn(e){
 }
 function logOut(){
   try{sessionStorage.removeItem('nick')}catch(x){}
-  closeDetail();USER='';SHOWN=Date.now();$('nick').value='';$('find').value='';search();$('login').classList.remove('hide');$('nick').focus();
+  closeDetail();LOAD_AT=0;$('loader').classList.add('hide');USER='';SHOWN=Date.now();$('nick').value='';$('find').value='';search();$('login').classList.remove('hide');$('nick').focus();
 }
 if(REMOTE){
   $('keys').classList.add('hide');
